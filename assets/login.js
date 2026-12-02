@@ -8,12 +8,8 @@
   let msg = q.has("keluar") ? ["ok", "Anda sudah keluar."] : q.has("sesi") ? ["warn", "Sesi berakhir. Silakan masuk lagi."] : null;
   let mode = q.has("daftar") ? "daftar" : "masuk";
   let busy = false, pendNote = null;
-  /** Format kode lisensi lama: AJAR-XXXX-XXXX (sama seperti versi lama). */
-  const fmtKode = s => { const c = String(s || "").toUpperCase().replace(/[^A-Z0-9]/g, ""); const b = c.startsWith("AJAR") ? c.slice(4) : c; return b ? ("AJAR-" + b.match(/.{1,4}/g).join("-")).slice(0, 14) : ""; };
-  const kodeInput = () => `<input class="in" id="kode" autocomplete="off" spellcheck="false" maxlength="20" placeholder="AJAR-XXXX-XXXX">`;
-  const bindKode = () => { const k = $("#kode"); if (k) k.addEventListener("input", () => { k.value = fmtKode(k.value) || k.value.toUpperCase(); }); };
   /** Simpan & pulihkan isian form saat tampilan digambar ulang. */
-  const FIELDS = ["name", "email", "wa", "kode"];
+  const FIELDS = ["name", "email", "wa"];
   const snap = () => { const v = {}; FIELDS.forEach(id => { const el = $("#" + id); if (el) v[id] = el.value; }); return v; };
   const restore = v => { FIELDS.forEach(id => { const el = $("#" + id); if (el && v[id] != null) el.value = v[id]; }); };
 
@@ -43,38 +39,24 @@
           <label class="lg-lbl" for="name">Nama lengkap (dengan gelar)</label><input class="in" id="name" required maxlength="120" autocomplete="name">
           <label class="lg-lbl" for="email">Email</label><input class="in" id="email" type="email" required maxlength="190" autocomplete="email">
           <label class="lg-lbl" for="wa">No. WhatsApp <span class="opt">(untuk dihubungi admin)</span></label><input class="in" id="wa" inputmode="tel" maxlength="20" autocomplete="tel" placeholder="08…">
-          <div class="lg-box"><b>Sudah beli AutoAjar versi lama?</b> Isi kode lisensi Anda, <i>atau</i> pakai email &amp; No. WhatsApp yang sama dengan saat pembelian. Akun langsung aktif tanpa menunggu admin.
-            <label class="lg-lbl" for="kode">Kode lisensi <span class="opt">(opsional)</span></label>${kodeInput()}</div>
           <label class="lg-lbl" for="pw">Password <span class="opt">(min. 8 karakter)</span></label>${pwField("pw", "new-password", 'minlength="8"')}
           <label class="lg-lbl" for="pw2">Ulangi password</label><input class="in" id="pw2" type="password" required minlength="8" autocomplete="new-password">
           <button class="btn pri lg-btn" type="submit" ${busy ? "disabled" : ""}>${busy ? "Mendaftarkan…" : "Daftar"}</button>
         </form>
         <a class="lg-link" href="#" data-go="masuk">Sudah punya akun? Masuk</a>`;
     }
-    bindKode();
     const first = view.querySelector("input"); if (first) setTimeout(() => first.focus(), 30);
   }
   function pending(p, note) {
     const wl = aaWaLink(SET.wa_admin, `Halo admin AutoAjar, mohon aktifkan akun saya.\nNama: ${p.name}\nEmail: ${p.email}`);
     view.innerHTML = `<p class="lg-sub">Halo <b>${aaEsc(p.name || p.email)}</b>, akun Anda <b>menunggu persetujuan admin</b>. Setelah disetujui, klik "Cek lagi".</p>
       ${note ? `<div class="lg-msg ${note[0]}">${aaEsc(note[1])}</div>` : ""}
-      <div class="lg-box"><b>Sudah beli AutoAjar versi lama?</b> Masukkan kode lisensi Anda agar akun langsung aktif.
-        ${kodeInput()}<button class="btn pri lg-btn" type="button" id="klaim">Aktifkan dengan kode</button></div>
       ${wl ? `<a class="btn lg-btn wa" href="${aaEsc(wl)}" target="_blank" rel="noopener">💬 Hubungi admin (WhatsApp)</a>` : ""}
       <button class="btn lg-btn" type="button" id="cek">⟳ Cek lagi</button>
       <a class="lg-link" href="#" id="out">Keluar</a>`;
-    bindKode();
-    const claim = async kode => { try { const r = await aaSb().rpc("aa_claim", { p_kode: kode }); return r.error ? { error: aaErr(r.error) } : (r.data || {}); } catch (e) { return { error: aaErr(e) }; } };
-    $("#klaim").onclick = async () => {
-      const k = fmtKode($("#kode").value);
-      if (k.length < 14) return pending(p, ["", "Kode belum lengkap. Formatnya AJAR-XXXX-XXXX."]);
-      $("#klaim").disabled = true; $("#klaim").textContent = "Memeriksa…";
-      const r = await claim(k);
-      if (r.active) { location.replace("./"); return; }
-      pending(p, ["", r.error || "Kode lisensi tidak ditemukan."]);
-    };
+    const claim = async () => { try { const r = await aaSb().rpc("aa_claim", { p_kode: "" }); return r.error ? { error: aaErr(r.error) } : (r.data || {}); } catch (e) { return { error: aaErr(e) }; } };
     // "Cek lagi": coba juga cocokkan email + WA dengan daftar pembeli (bila admin baru mengimpornya)
-    $("#cek").onclick = async () => { $("#cek").disabled = true; await claim(""); route(true); };
+    $("#cek").onclick = async () => { $("#cek").disabled = true; await claim(); route(true); };
     $("#out").onclick = async e => { e.preventDefault(); await aaSb().auth.signOut(); msg = null; mode = "masuk"; render(); };
   }
 
@@ -110,19 +92,17 @@
       return route();
     }
     const v = snap(); v.email = email;
-    const name = $("#name").value.trim(), wa = $("#wa").value.trim(), pw2 = $("#pw2").value, kode = fmtKode($("#kode").value);
+    const name = $("#name").value.trim(), wa = $("#wa").value.trim(), pw2 = $("#pw2").value;
     if (name.length < 3) msg = ["", "Isi nama lengkap (minimal 3 karakter)."];
     else if (pw.length < 8) msg = ["", "Password minimal 8 karakter."];
     else if (pw !== pw2) msg = ["", "Ulangi password belum sama."];
-    else if (kode && kode.length < 14) msg = ["", "Kode lisensi belum lengkap. Formatnya AJAR-XXXX-XXXX (atau kosongkan)."];
     if (msg) { render(); restore(v); return; }
     busy = true; render(); restore(v);
     AA_LS.set("aa-remember", "1"); _sb = null;
-    const meta = { name, wa }; if (kode) meta.kode = kode;
+    const meta = { name, wa };
     const { data, error } = await aaSb().auth.signUp({ email, password: pw, options: { data: meta, emailRedirectTo: location.origin + location.pathname.replace(/[^/]*$/, "") + "login.html" } });
     busy = false;
     if (error) { msg = ["", aaErr(error)]; render(); restore(v); return; }
-    if (kode) pendNote = ["warn", "Kode lisensi tidak cocok atau sudah dipakai akun lain. Periksa lagi kodenya di bawah, atau hubungi admin."];
     if (!data.session) { mode = "masuk"; msg = ["ok", "Pendaftaran berhasil. Buka email dari Supabase lalu klik tautan konfirmasi, kemudian masuk di sini."]; render(); return; }
     route();
   });
