@@ -2237,7 +2237,7 @@ A.loadSamplePAUD = async () => { await _loadSamplePAUD(); const p=P(); if(!isPAU
     asesmen:"Catatan anekdot saat bermain peran; ceklis langkah menyikat gigi; hasil karya gambar; foto berseri praktik sikat gigi.",perayaan:"Sikat gigi bersama orang tua dan pameran gambar 'Gigiku Sehat'.",refleksi:"Guru meninjau lembar pantau orang tua; anak yang belum terbiasa didampingi lewat pesan kepada orang tua."};
   const b={id:uid(),tema:"Anak Hebat Bangun Pagi",bentuk:KOKO_BENTUK[1],semester:"Genap",alokasi:"4 minggu (pemantauan di rumah)",dpl:[DPL[5],DPL[6]],kaih:["Bangun Pagi","Tidur Cepat","Makan Sehat dan Bergizi"],elemen:"Jati Diri",ide:""}; KOKO_F.forEach(([k])=>{ if(b[k]===undefined) b[k]=""; });
   K.list=[a,b]; touch(); render(); };
-/* Database CP resmi: Kepka BSKAP 046/H/KR/2025 (Lampiran I–V; CP Agama diganti Kepka BKPDM 020/2026) + Keputusan Dirjen Pendis 9941/2025 (PAI & Bahasa Arab madrasah, RA). AES-GCM terenkripsi; kunci dikirim server AutoAjar Web setelah login */
+/* Database CP resmi: Kepka BSKAP 046/H/KR/2025 (Lampiran I–V; CP Agama diganti Kepka BKPDM 020/2026) + Keputusan Dirjen Pendis 9941/2025 (PAI & Bahasa Arab madrasah, RA). disertakan terbuka (gzip) di assets/cpdb.js dan dimuat otomatis */
 /* =====================================================================
    CP RESMI 046/H/KR/2025 — tersimpan di dalam AutoAjar (tanpa AI)
    Data: CP046_GZ (gzip+base64) → [{t:judul, g:grup, f:[[fase, kelas, intro, [[elemen, teks],...]],...]}]
@@ -2245,20 +2245,21 @@ A.loadSamplePAUD = async () => { await _loadSamplePAUD(); const p=P(); if(!isPAU
    ===================================================================== */
 const CPDB_GROUP = {paud:"PAUD (046 Lampiran I)", umum:"SD/MI · SMP/MTs · SMA/MA (046 Lampiran II; Agama: BKPDM 020/2026)", smk:"SMK/MAK (046 Lampiran III)", kesetaraan:"Pendidikan Kesetaraan (046 Lampiran IV)", diksus:"Pendidikan Khusus (046 Lampiran V; Agama: BKPDM 020/2026)", pendis:"Madrasah & RA — PAI dan Bahasa Arab (Dirjen Pendis 9941/2025)"};
 const CP_PENDIS = {"AL QUR AN HADIS":"AL QUR AN HADIS MI MTS MA MAK","AKIDAH AKHLAK":"AKIDAH AKHLAK MI MTS MA MAK","FIKIH":"FIKIH MI MTS MA MAK","SEJARAH KEBUDAYAAN ISLAM":"SEJARAH KEBUDAYAAN ISLAM MI MTS MA MAK MAPK","SKI":"SEJARAH KEBUDAYAAN ISLAM MI MTS MA MAK MAPK","BAHASA ARAB":"BAHASA ARAB MI MTS MA MAK","ILMU TAFSIR":"ILMU TAFSIR MAPK","ILMU HADIS":"ILMU HADIS MAPK","USHUL FIKIH":"USHUL FIKIH MAPK","ILMU KALAM":"ILMU KALAM MAPK","AKHLAK TASAWUF":"AKHLAK TASAWUF MAPK","BAHASA ARAB TINGKAT LANJUT":"BAHASA ARAB MADRASAH ALIYAH PROGRAM KEAGAMAAN MAPK"};
-let CPDB = null, CPDB_ERR = "", CPDB_LOCK = true;
-/* Database terkunci (AES-GCM). Kunci dikirim server AutoAjar Web setelah login. */
-async function cpdbOpen(keyB64){
-  if (CPDB) return true;
-  try {
-    if (typeof DecompressionStream === "undefined" || !crypto?.subtle) throw new Error("Browser belum mendukung dekripsi/dekompresi");
-    const raw = Uint8Array.from(atob(CP046_ENC), c => c.charCodeAt(0));
-    const key = await crypto.subtle.importKey("raw", Uint8Array.from(atob(keyB64), c => c.charCodeAt(0)), "AES-GCM", false, ["decrypt"]);
-    const gz = await crypto.subtle.decrypt({name:"AES-GCM", iv: raw.slice(0,12), additionalData: new TextEncoder().encode("autoajar-cp")}, key, raw.slice(12));
-    const txt = await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
-    CPDB = JSON.parse(txt); CPDB_LOCK = false; CPDB_ERR = "";
-  } catch (e) { CPDB_ERR = (e && e.name === "OperationError") ? "kunci lisensi tidak cocok" : (e.message || String(e)); }
-  try { if (typeof render === "function" && S && (S.step === "cp" || S.step === "beranda")) render(); } catch (e) {}
-  return !!CPDB;
+let CPDB = null, CPDB_ERR = "", CPDB_LOCK = false;
+/* Database CP resmi (gzip, terbuka) — dimuat otomatis saat aplikasi dibuka, tanpa kunci. */
+let _cpdbP = null;
+function cpdbOpen(){
+  if (CPDB) return Promise.resolve(true);
+  return _cpdbP || (_cpdbP = (async () => {
+    try {
+      if (typeof DecompressionStream === "undefined") throw new Error("Browser belum mendukung dekompresi");
+      const raw = Uint8Array.from(atob(CP046_GZ), c => c.charCodeAt(0));
+      const txt = await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
+      CPDB = JSON.parse(txt); CPDB_ERR = "";
+    } catch (e) { CPDB_ERR = (e && e.message) || String(e); _cpdbP = null; }
+    try { if (typeof render === "function" && S && (S.step === "cp" || S.step === "beranda")) render(); } catch (e) {}
+    return !!CPDB;
+  })());
 }
 const cpNorm = s => String(s || "").toUpperCase().replace(/[^A-Z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
 const CP_ALIAS = {"IPAS":"ILMU PENGETAHUAN ALAM DAN SOSIAL IPAS","IPA":"ILMU PENGETAHUAN ALAM IPA","IPS":"ILMU PENGETAHUAN SOSIAL","PJOK":"PENDIDIKAN JASMANI OLAHRAGA DAN KESEHATAN","PROJEK IPAS":"PROJEK ILMU PENGETAHUAN ALAM DAN SOSIAL","SENI BUDAYA":"SENI MUSIK","PRAKARYA":"PRAKARYA KERAJINAN","PRAKARYA DAN KEWIRAUSAHAAN":"PRAKARYA DAN KEWIRAUSAHAAN KERAJINAN"};
@@ -2331,7 +2332,6 @@ A.cpPick = (_, el) => { const p = P(); const v = el.value; if (!v) { delete p.cp
 A.cpPickFase = (_, el) => { const p = P(); p.cp.dbFase = el.value || undefined; if (!el.value) delete p.cp.dbFase; touch(); render(); };
 function cpDbCard(p){
   if (CPDB_ERR) return `<div class="note warn"><span>⚠</span><div class="grow">Database CP resmi tidak dapat dibuka di browser ini (${esc(CPDB_ERR)}). Gunakan Chrome/Edge versi terbaru, atau tempel teks CP secara manual.</div></div>`;
-  if (!CPDB && CPDB_LOCK) return `<div class="note warn"><span>🔒</span><div class="grow"><b>Database CP resmi terkunci.</b> ${CPDB_ERR?"Kunci database tidak cocok ("+esc(CPDB_ERR)+"). ":""}${(window.AA_BOOT&&AA_BOOT.cpKey)?"":"Admin belum memasang kunci database CP di Panel Admin."} Sementara itu, CP bisa ditempel manual di bawah.</div></div>`;
   if (!CPDB) return `<div class="note info"><span>⏳</span><div class="grow">Memuat database CP resmi 046/H/KR/2025…</div></div>`;
   const m = cpMatch(p); const f = m ? cpFaseOf(p, m.s) : null;
   const opts = Object.keys(CPDB_GROUP).map(g => `<optgroup label="${CPDB_GROUP[g]}">${CPDB.filter(x => x.g === g).map(x => `<option value="${esc(g + "||" + x.t)}" ${m && m.s.t === x.t && m.s.g === g ? "selected" : ""}>${esc(x.t.charAt(0) + x.t.slice(1).toLowerCase())}</option>`).join("")}</optgroup>`).join("");

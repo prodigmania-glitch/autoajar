@@ -1,4 +1,4 @@
-/* AutoAjar · pemuat aplikasi: cek login & status akun, ambil profil + kunci CP, lalu muat aplikasi. */
+/* AutoAjar · pemuat aplikasi: cek login & status akun, ambil profil, lalu muat aplikasi. */
 (async function () {
   if (!aaConfigOk()) { location.replace("login.html"); return; }
   const fail = (t, detail) => {
@@ -11,9 +11,8 @@
   if (!session) { location.replace("login.html"); return; }
   const uid = session.user.id;
 
-  const [prof, sec, set] = await Promise.all([
+  const [prof, set] = await Promise.all([
     sb.from("profiles").select("id,email,name,wa,role,status,ai_key").eq("id", uid).maybeSingle(),
-    sb.from("app_secrets").select("v").eq("k", "cp_key").maybeSingle(),
     sb.from("app_settings").select("k,v")
   ]);
   if (prof.error) return fail("Gagal memuat akun", aaErr(prof.error));
@@ -24,7 +23,6 @@
   window.AA_BOOT = {
     user: { id: p.id, name: p.name || p.email, email: p.email, role: p.role, wa: p.wa },
     apiKey: p.ai_key || "",
-    cpKey: (sec.data && sec.data.v) || "",
     wa: aaWaLink(S0.wa_admin),
     waNum: S0.wa_admin || ""
   };

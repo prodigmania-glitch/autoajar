@@ -8,7 +8,8 @@
 --   user_data     data AutoAjar terbaru tiap guru (JSON gzip + base64)
 --   user_history  riwayat versi (cadangan otomatis, maks. 10 per guru)
 --   app_settings  pengaturan publik (mode pendaftaran, no. WA admin)
---   app_secrets   kunci database CP (hanya bisa dibaca akun aktif)
+--   app_secrets   (tidak dipakai lagi; database CP kini terbuka di assets/cpdb.js)
+--   buyers        daftar pembeli lisensi lama (aktivasi otomatis saat mendaftar)
 -- Akun PERTAMA yang mendaftar otomatis menjadi admin aktif.
 -- =====================================================================
 
@@ -57,6 +58,20 @@ create table if not exists public.app_secrets  (k text primary key, v text not n
 insert into public.app_settings (k, v) values ('register_mode', 'approval'), ('wa_admin', '') on conflict (k) do nothing;
 insert into public.app_secrets  (k, v) values ('cp_key', '') on conflict (k) do nothing;
 
+-- pembeli versi lama (lisensi Apps Script). 1 lisensi = 1 akun (claimed_by).
+create table if not exists public.buyers (
+  id          bigint generated always as identity primary key,
+  email       text not null default '',
+  wa          text not null default '',
+  kode        text not null default '',
+  nama        text not null default '',
+  claimed_by  uuid references public.profiles(id) on delete set null,
+  claimed_at  timestamptz,
+  created_at  timestamptz not null default now()
+);
+create index if not exists buyers_email_idx on public.buyers (email);
+alter table public.profiles add column if not exists claim_fail smallint not null default 0;
+
 -- ---------- fungsi bantu ----------
 create or replace function public.aa_is_active() returns boolean
 language sql stable security definer set search_path = public as $$
@@ -68,12 +83,62 @@ language sql stable security definer set search_path = public as $$
   select exists (select 1 from profiles where id = auth.uid() and status = 'active' and role = 'admin');
 $$;
 
+-- ---------- pencocokan pembeli lama ----------
+-- WA: 0812… / 812… / +62812… → 62812…
+create or replace function public.aa_wa_norm(p text) returns text
+language sql immutable as $$
+  select case when d like '0%' then '62' || substr(d, 2) when d like '8%' then '62' || d else d end
+    from (select regexp_replace(coalesce(p, ''), '\D', '', 'g') as d) x;
+$$;
+-- Kode: "ajar-ab12-cd34" / "AB12CD34" → AJARAB12CD34
+create or replace function public.aa_kode_norm(p text) returns text
+language sql immutable as $$
+  select case when n = '' then '' when n like 'AJAR%' then n else 'AJAR' || n end
+    from (select regexp_replace(upper(coalesce(p, '')), '[^A-Z0-9]', '', 'g') as n) x;
+$$;
+
+/* Cari lisensi yang belum dipakai: kode lisensi cocok, ATAU email + WA sama dengan saat checkout. */
+create or replace function public.aa_buyer_match(p_email text, p_wa text, p_kode text) returns bigint
+language plpgsql stable security definer set search_path = public as $$
+declare
+  k text := aa_kode_norm(p_kode);
+  w text := aa_wa_norm(p_wa);
+  e text := lower(trim(coalesce(p_email, '')));
+  r bigint;
+begin
+  if length(k) > 4 then
+    select b.id into r from buyers b where b.claimed_by is null and aa_kode_norm(b.kode) = k order by b.id limit 1;
+    if r is not null then return r; end if;
+  end if;
+  if e <> '' and length(w) >= 9 then
+    select b.id into r from buyers b where b.claimed_by is null and b.email = e and b.wa <> '' and aa_wa_norm(b.wa) = w order by b.id limit 1;
+  end if;
+  return r;
+end $$;
+
+/* Tandai lisensi dipakai akun ini & aktifkan akunnya. */
+create or replace function public.aa_buyer_claim(p_user uuid, p_buyer bigint) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare b buyers%rowtype;
+begin
+  update buyers set claimed_by = p_user, claimed_at = now() where id = p_buyer and claimed_by is null returning * into b;
+  if not found then return false; end if;
+  update profiles
+     set status = case when status = 'pending' then 'active' else status end,
+         note = case when note = '' then left('Pembeli lama' || case when b.kode <> '' then ' · ' || b.kode else '' end, 250) else note end
+   where id = p_user;
+  return true;
+end $$;
+revoke all on function public.aa_buyer_match(text, text, text) from public, anon, authenticated;
+revoke all on function public.aa_buyer_claim(uuid, bigint) from public, anon, authenticated;
+
 -- ---------- profil otomatis saat guru mendaftar ----------
 create or replace function public.aa_on_signup() returns trigger
 language plpgsql security definer set search_path = public as $$
 declare
   first_user boolean;
   mode text;
+  b bigint;
 begin
   perform pg_advisory_xact_lock(424242);
   select not exists (select 1 from profiles) into first_user;
@@ -88,6 +153,14 @@ begin
     case when first_user or mode = 'open' then 'active' else 'pending' end
   )
   on conflict (id) do nothing;
+  -- pembeli lama: kode lisensi / email + WA cocok → langsung aktif
+  if not first_user then
+    begin
+      b := aa_buyer_match(new.email, new.raw_user_meta_data->>'wa', new.raw_user_meta_data->>'kode');
+      if b is not null then perform aa_buyer_claim(new.id, b); end if;
+    exception when others then null;   -- jangan sampai menggagalkan pendaftaran
+    end;
+  end if;
   return new;
 end $$;
 
@@ -111,6 +184,8 @@ alter table public.user_data    enable row level security;
 alter table public.user_history enable row level security;
 alter table public.app_settings enable row level security;
 alter table public.app_secrets  enable row level security;
+alter table public.buyers       enable row level security;   -- tanpa policy: hanya lewat fungsi
+revoke all on public.buyers from anon, authenticated;
 
 revoke all on public.profiles, public.user_data, public.user_history, public.app_settings, public.app_secrets from anon, authenticated;
 grant select on public.profiles to authenticated;
@@ -205,6 +280,29 @@ begin
   return jsonb_build_object('ok', true, 't', new_t);
 end $$;
 
+-- ---------- aktivasi oleh guru yang menunggu (kode lisensi / email + WA) ----------
+create or replace function public.aa_claim(p_kode text) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  uid uuid := auth.uid();
+  p profiles%rowtype;
+  b bigint;
+  has_kode boolean := length(aa_kode_norm(p_kode)) > 4;
+begin
+  if uid is null then return jsonb_build_object('ok', false, 'error', 'Sesi berakhir. Silakan masuk lagi.'); end if;
+  select * into p from profiles where id = uid for update;
+  if not found then return jsonb_build_object('ok', false, 'error', 'Profil tidak ditemukan.'); end if;
+  if p.status = 'active' then return jsonb_build_object('ok', true, 'active', true); end if;
+  if p.status <> 'pending' then return jsonb_build_object('ok', false, 'error', 'Akun ini dinonaktifkan admin.'); end if;
+  if p.claim_fail >= 30 then
+    return jsonb_build_object('ok', false, 'error', case when has_kode then 'Terlalu banyak percobaan. Hubungi admin untuk aktivasi.' end);
+  end if;
+  b := aa_buyer_match(p.email, p.wa, p_kode);
+  if b is not null and aa_buyer_claim(uid, b) then return jsonb_build_object('ok', true, 'active', true); end if;
+  update profiles set claim_fail = claim_fail + 1 where id = uid;
+  return jsonb_build_object('ok', false, 'error', case when has_kode then 'Kode lisensi tidak ditemukan atau sudah dipakai akun lain.' end);
+end $$;
+
 -- ---------- fungsi admin ----------
 create or replace function public.aa_admin_users()
 returns table (id uuid, email text, name text, wa text, role text, status text, note text, has_key boolean,
@@ -276,6 +374,58 @@ begin
   end if;
 end $$;
 
+create or replace function public.aa_admin_buyers()
+returns table (id bigint, email text, wa text, kode text, nama text, claimed_by uuid, claimed_email text, claimed_name text, claimed_at timestamptz)
+language plpgsql stable security definer set search_path = public as $$
+begin
+  if not aa_is_admin() then raise exception 'Khusus admin' using errcode = '42501'; end if;
+  return query
+    select b.id, b.email, b.wa, b.kode, b.nama, b.claimed_by, p.email, p.name, b.claimed_at
+      from buyers b left join profiles p on p.id = b.claimed_by
+     order by b.id desc;
+end $$;
+
+/* Impor daftar pembeli: [{email, wa, kode, nama}, …]. Baris yang sudah ada dilewati.
+   Setelah impor, pendaftar yang menunggu & cocok (email + WA) langsung diaktifkan. */
+create or replace function public.aa_admin_buyers_import(p_rows jsonb) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  r jsonb; e text; w text; k text; n text;
+  added int := 0; skipped int := 0; act int := 0;
+  pu record; b bigint;
+begin
+  if not aa_is_admin() then raise exception 'Khusus admin' using errcode = '42501'; end if;
+  if jsonb_typeof(p_rows) is distinct from 'array' then raise exception 'Format data tidak dikenal.'; end if;
+  if jsonb_array_length(p_rows) > 20000 then raise exception 'Maksimal 20.000 baris sekali impor.'; end if;
+  for r in select value from jsonb_array_elements(p_rows) loop
+    e := left(lower(trim(coalesce(r->>'email', ''))), 190);
+    w := left(aa_wa_norm(r->>'wa'), 30);
+    k := left(upper(trim(coalesce(r->>'kode', ''))), 40);
+    n := left(trim(coalesce(r->>'nama', '')), 120);
+    if (e = '' or w = '') and k = '' then skipped := skipped + 1; continue; end if;
+    if (k <> '' and exists (select 1 from buyers x where aa_kode_norm(x.kode) = aa_kode_norm(k)))
+       or (k = '' and exists (select 1 from buyers x where x.email = e and x.wa = w)) then
+      skipped := skipped + 1; continue;
+    end if;
+    insert into buyers (email, wa, kode, nama) values (e, w, k, n);
+    added := added + 1;
+  end loop;
+  for pu in select p.id, p.email, p.wa from profiles p where p.status = 'pending' loop
+    b := aa_buyer_match(pu.email, pu.wa, null);
+    if b is not null and aa_buyer_claim(pu.id, b) then act := act + 1; end if;
+  end loop;
+  return jsonb_build_object('added', added, 'skipped', skipped, 'activated', act);
+end $$;
+
+create or replace function public.aa_admin_buyer_set(p_id bigint, p_action text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if not aa_is_admin() then raise exception 'Khusus admin' using errcode = '42501'; end if;
+  if p_action = 'unclaim' then update buyers set claimed_by = null, claimed_at = null where id = p_id;
+  elsif p_action = 'delete' then delete from buyers where id = p_id;
+  else raise exception 'Aksi tidak dikenal.'; end if;
+end $$;
+
 -- hanya pengguna login yang boleh memanggil fungsi (anon tidak)
 revoke all on function public.aa_save(bigint, bigint, boolean, integer, text, integer, text, text) from public, anon;
 revoke all on function public.aa_restore(bigint) from public, anon;
@@ -284,6 +434,10 @@ revoke all on function public.aa_admin_set(uuid, text, text) from public, anon;
 revoke all on function public.aa_admin_reset_password(uuid) from public, anon;
 revoke all on function public.aa_admin_delete(uuid) from public, anon;
 revoke all on function public.aa_admin_settings(text, text, text, boolean) from public, anon;
+revoke all on function public.aa_claim(text) from public, anon;
+revoke all on function public.aa_admin_buyers() from public, anon;
+revoke all on function public.aa_admin_buyers_import(jsonb) from public, anon;
+revoke all on function public.aa_admin_buyer_set(bigint, text) from public, anon;
 grant execute on function public.aa_save(bigint, bigint, boolean, integer, text, integer, text, text) to authenticated;
 grant execute on function public.aa_restore(bigint) to authenticated;
 grant execute on function public.aa_admin_users() to authenticated;
@@ -291,6 +445,10 @@ grant execute on function public.aa_admin_set(uuid, text, text) to authenticated
 grant execute on function public.aa_admin_reset_password(uuid) to authenticated;
 grant execute on function public.aa_admin_delete(uuid) to authenticated;
 grant execute on function public.aa_admin_settings(text, text, text, boolean) to authenticated;
+grant execute on function public.aa_claim(text) to authenticated;
+grant execute on function public.aa_admin_buyers() to authenticated;
+grant execute on function public.aa_admin_buyers_import(jsonb) to authenticated;
+grant execute on function public.aa_admin_buyer_set(bigint, text) to authenticated;
 grant execute on function public.aa_is_active() to authenticated;
 grant execute on function public.aa_is_admin() to authenticated;
 

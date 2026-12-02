@@ -345,8 +345,7 @@ window.addEventListener("beforeunload", e => { if (CLOUD.pend) { if (!CLOUD.busy
 /* ---------- mulai ---------- */
 { const b = document.getElementById("aaBoot"); if (b) b.remove(); }
 aaUserMenu();
-if (AA.cpKey) cpdbOpen(AA.cpKey).then(ok => { if (!ok) console.warn("Kunci database CP tidak cocok:", CPDB_ERR); });
-else { CPDB_LOCK = true; try { render(); } catch (e) {} }
+cpdbOpen().then(ok => { if (!ok) console.warn("Database CP tidak bisa dibuka:", CPDB_ERR); });   // database CP resmi: terbuka, tanpa kunci
 updPill();
 cloudInit();
 if (!apiKey) setTimeout(() => toast("Tip: isi API key Gemini (gratis) di menu akun → Pengaturan AI agar fitur ✦ AI bisa dipakai."), 2500);
