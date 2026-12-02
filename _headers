@@ -1,0 +1,26 @@
+# Header untuk Cloudflare Pages (padanan vercel.json)
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: SAMEORIGIN
+  Referrer-Policy: same-origin
+
+/
+  Cache-Control: no-cache
+
+/index.html
+  Cache-Control: no-cache
+
+/login
+  Cache-Control: no-cache
+
+/login.html
+  Cache-Control: no-cache
+
+/admin
+  Cache-Control: no-cache
+
+/admin.html
+  Cache-Control: no-cache
+
+/config.js
+  Cache-Control: no-cache
