@@ -36,7 +36,7 @@
     } else if (mode === "daftar") {
       view.innerHTML = `<p class="lg-sub">${SET.register_mode === "open" ? "Buat akun untuk menyimpan pekerjaan Anda di server — bisa dibuka dari perangkat mana pun." : "Setelah mendaftar, akun perlu <b>disetujui admin</b> sebelum bisa dipakai."}</p>${msgHtml()}
         <form id="f">
-          <label class="lg-lbl" for="name">Nama lengkap (dengan gelar)</label><input class="in" id="name" required maxlength="120" autocomplete="name">
+          <label class="lg-lbl" for="name">Nama</label><input class="in" id="name" required maxlength="120" autocomplete="name">
           <label class="lg-lbl" for="email">Email</label><input class="in" id="email" type="email" required maxlength="190" autocomplete="email">
           <label class="lg-lbl" for="wa">No. WhatsApp <span class="opt">(untuk dihubungi admin)</span></label><input class="in" id="wa" inputmode="tel" maxlength="20" autocomplete="tel" placeholder="08…">
           <label class="lg-lbl" for="pw">Password <span class="opt">(min. 8 karakter)</span></label>${pwField("pw", "new-password", 'minlength="8"')}
@@ -93,7 +93,7 @@
     }
     const v = snap(); v.email = email;
     const name = $("#name").value.trim(), wa = $("#wa").value.trim(), pw2 = $("#pw2").value;
-    if (name.length < 3) msg = ["", "Isi nama lengkap (minimal 3 karakter)."];
+    if (name.length < 3) msg = ["", "Isi nama (minimal 3 karakter)."];
     else if (pw.length < 8) msg = ["", "Password minimal 8 karakter."];
     else if (pw !== pw2) msg = ["", "Ulangi password belum sama."];
     if (msg) { render(); restore(v); return; }
