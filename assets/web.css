@@ -10,6 +10,13 @@
 @media (max-width:640px){.aa-nm{display:none}.aa-av-btn{padding:4px}
   /* dropdown (Berkas & akun) selebar layar agar tidak terpotong di HP */
   .top:has(.dd.open){position:relative;z-index:60}
-  .top-r .dd-menu{position:fixed;left:12px;right:12px;top:auto;min-width:0;max-height:70vh;overflow:auto;margin-top:8px}}
+  .top-r .dd-menu{position:fixed;left:12px;right:12px;top:auto;min-width:0;max-height:calc(70vh / var(--uiz,1));overflow:auto;margin-top:8px}}
 /* layar memuat (sebelum aplikasi siap) */
 .aa-boot{position:fixed;inset:0;z-index:9999;background:var(--paper);display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;color:var(--muted);font-weight:600;padding:20px}
+
+/* Ukuran tampilan (zoom CSS di <html>): satuan vh ikut mengecil, jadi dikoreksi agar tetap setinggi layar */
+.rail{max-height:calc(100vh / var(--uiz,1) - 100px)}
+.ov{padding:calc(5vh / var(--uiz,1)) 16px}
+.modal-b{max-height:calc(72vh / var(--uiz,1))}
+.aa-ui-opts{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+.aa-ui-opts .btn{flex:1 1 0;min-width:64px;padding-left:8px;padding-right:8px}

@@ -2,6 +2,25 @@
 (function () {
   try { if (localStorage.getItem("autoajar-theme") === "dark") document.documentElement.dataset.theme = "dark"; } catch (e) {}
 })();
+/* Ukuran tampilan: di laptop/PC dibuat seukuran zoom browser 80–90% agar pas di layar;
+   bisa diubah per perangkat lewat menu akun → Ukuran tampilan. HP/tablet tidak diubah. */
+const AA_UI_OPTS = [["auto", "Otomatis"], ["0.8", "80%"], ["0.9", "90%"], ["1", "100%"], ["1.1", "110%"]];
+function aaUiPref() { try { return localStorage.getItem("aa-ui") || "auto"; } catch (e) { return "auto"; } }
+function aaUiScale() {
+  const v = aaUiPref();
+  if (v !== "auto" && isFinite(+v) && +v > 0) return Math.min(1.5, Math.max(0.5, +v));
+  const w = window.innerWidth || 1366;   // innerWidth tidak terpengaruh zoom CSS
+  return w < 1024 ? 1 : w < 1600 ? 0.8 : 0.9;
+}
+function aaUiApply() {
+  const z = aaUiScale(), r = document.documentElement;
+  r.style.zoom = z === 1 ? "" : String(z);
+  r.style.setProperty("--uiz", String(z));   // dipakai CSS untuk mengoreksi satuan vh
+  return z;
+}
+function aaUiSet(v) { try { if (!v || v === "auto") localStorage.removeItem("aa-ui"); else localStorage.setItem("aa-ui", v); } catch (e) {} return aaUiApply(); }
+aaUiApply();
+window.addEventListener("resize", aaUiApply);
 const AA_LS = {
   get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },

@@ -226,6 +226,7 @@ function aaUserMenu() {
       <div class="aa-who"><b>${esc(n)}</b><small>${esc(AA.user?.email || "")}</small></div><hr>
       <button data-act="showAccount"><span>👤</span><span>Akun saya<small>Ubah nama & password</small></span></button>
       <button data-act="showSettings"><span>✦</span><span>Pengaturan AI<small>${apiKey ? "API key Gemini tersimpan" : "Belum ada API key — isi di sini"}</small></span></button>
+      <button data-act="uiSize"><span>🔍</span><span>Ukuran tampilan<small>${aaUiPref() === "auto" ? "Otomatis" : Math.round(+aaUiPref() * 100) + "%"} · khusus perangkat ini</small></span></button>
       <button data-act="cloudInfo"><span>☁</span><span>Penyimpanan & riwayat versi<small>Pulihkan data versi sebelumnya</small></span></button>
       ${AA.user?.role === "admin" ? `<hr><button data-act="openAdmin"><span>🛠</span><span>Panel Admin<small>Kelola pengguna & pengaturan</small></span></button>` : ""}
       <hr><button data-act="logout"><span>⎋</span><span>Keluar</span></button>
@@ -233,6 +234,16 @@ function aaUserMenu() {
   top.appendChild(d);
 }
 A.openAdmin = () => { location.href = "admin.html"; };
+/* ---------- ukuran tampilan (zoom), disimpan per perangkat ---------- */
+A.uiSize = () => {
+  closeDD();
+  const cur = aaUiPref(), z = Math.round(aaUiScale() * 100);
+  openModal(`<div class="modal-h"><h3>Ukuran tampilan</h3><button class="btn ghost icon" data-act="closeModal">✕</button></div><div class="modal-b">
+    <p class="mini" style="margin-top:0">Atur besar-kecilnya tampilan AutoAjar di perangkat ini. <b>Otomatis</b> menyesuaikan lebar layar (laptop ±80%, monitor besar 90%, HP/tablet 100%). Sekarang: <b>${z}%</b>.</p>
+    <div class="aa-ui-opts">${AA_UI_OPTS.map(([v, l]) => `<button class="btn ${cur === v ? "pri" : ""}" data-act="uiSet" data-arg="${v}">${l}</button>`).join("")}</div>
+  </div>`, "sm");
+};
+A.uiSet = v => { aaUiSet(v); const d = $("#ddUser"); if (d) { d.remove(); aaUserMenu(); } A.uiSize(); };
 A.logout = async () => {
   closeDD();
   if (CLOUD.pend || CLOUD.busy) {
