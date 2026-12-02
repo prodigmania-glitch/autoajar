@@ -47,8 +47,9 @@ textarea.in{min-height:80px;resize:vertical}
 .lg-box{margin:16px 0 4px;padding:12px 14px;border:1px dashed var(--or-3);background:var(--or-2);border-radius:12px;font-size:12.5px;color:var(--ink-2);text-align:left;line-height:1.5}
 .lg-box .lg-lbl{margin-top:10px}.lg-box>.in{margin-top:10px}.lg-box .lg-btn{margin-top:10px;padding:11px}
 .pw{position:relative}.pw .in{padding-right:44px}
-.pw-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:transparent;cursor:pointer;font-size:16px;padding:6px;opacity:.6}
-.pw-eye:hover{opacity:1}
+.pw-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:transparent;cursor:pointer;padding:6px;line-height:0;color:var(--muted);border-radius:8px}
+.pw-eye:hover{color:var(--ink);background:var(--line-2)}
+.pw-eye[aria-pressed="true"]{color:var(--or-h)}
 fieldset{border:1px solid var(--line);border-radius:14px;padding:6px 16px 16px;margin:16px 0}
 legend{font-weight:800;padding:0 6px;font-size:13px}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
