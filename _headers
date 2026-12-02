@@ -16,6 +16,12 @@
 /login.html
   Cache-Control: no-cache
 
+/daftar
+  Cache-Control: no-cache
+
+/daftar.html
+  Cache-Control: no-cache
+
 /admin
   Cache-Control: no-cache
 

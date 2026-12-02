@@ -62,7 +62,7 @@ Bisa juga lewat GitHub: **Connect to Git**, *Framework preset* **None**, *Build 
 Berkas `_headers` dipakai Cloudflare untuk header keamanan & cache (padanan `vercel.json`). Cloudflare otomatis memendekkan alamat `login.html` menjadi `/login`; ini normal dan semua tautan tetap berfungsi.
 
 ### 4. Akun admin & pengaturan
-1. Buka alamat situs Anda (mis. `https://autoajar.vercel.app` atau `https://autoajar.pages.dev`), lalu klik **Daftar akun baru** dan isi email serta password pilihan Anda. **Akun pertama otomatis menjadi admin.**
+1. Buka alamat situs Anda (mis. `https://autoajar.vercel.app` atau `https://autoajar.pages.dev`), lalu klik **Daftar akun baru** (atau langsung buka `/daftar`) dan isi email serta password pilihan Anda. **Akun pertama otomatis menjadi admin.**
    > ⚠️ Daftarlah **sebelum** link dibagikan ke siapa pun, supaya akun admin adalah milik Anda. Setelah itu Anda masuk seperti biasa dengan email dan password tersebut.
 2. Klik lingkaran inisial di kanan atas → **Panel Admin** → **Pengaturan**:
    - **Pendaftaran**: *Perlu persetujuan admin* (disarankan bila Anda menjual akses) atau *Terbuka*.
@@ -108,7 +108,8 @@ Aturannya sama seperti sistem lama: **1 lisensi = 1 akun**. Bila pembeli ganti e
 
 ## Struktur
 ```
-index.html            aplikasi (wajib login)        login.html   masuk & daftar
+index.html            aplikasi (wajib login)        login.html   masuk (/login)
+daftar.html           daftar akun baru (/daftar)
 admin.html            Panel Admin                   config.js    URL & anon key Supabase
 assets/boot.js        cek login → muat aplikasi     assets/sync.js  simpan otomatis, bentrok, riwayat, akun, AI key
 assets/app.js         inti AutoAjar                 assets/cpdb.js  database CP resmi (terbuka)

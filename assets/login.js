@@ -4,9 +4,15 @@
   const $ = s => document.querySelector(s);
   const view = $("#view");
   const q = new URLSearchParams(location.search);
+  /** Halaman ini: "masuk" (/login) atau "daftar" (/daftar). */
+  const PAGE = document.body.dataset.page === "daftar" ? "daftar" : "masuk";
+  if (PAGE === "masuk" && q.has("daftar")) { location.replace("daftar"); return; }
   let SET = { register_mode: "approval", wa_admin: "" };
-  let msg = q.has("keluar") ? ["ok", "Anda sudah keluar."] : q.has("sesi") ? ["warn", "Sesi berakhir. Silakan masuk lagi."] : null;
-  let mode = q.has("daftar") ? "daftar" : "masuk";
+  let msg = q.has("keluar") ? ["ok", "Anda sudah keluar."] : q.has("sesi") ? ["warn", "Sesi berakhir. Silakan masuk lagi."]
+    : q.has("nonaktif") ? ["", "Akun ini dinonaktifkan admin."] : q.has("terdaftar") ? ["ok", "Pendaftaran berhasil. Buka email dari Supabase lalu klik tautan konfirmasi, kemudian masuk di sini."] : null;
+  const mode = PAGE;
+  /** Ke halaman masuk (dari /daftar pindah halaman; di /login cukup gambar ulang). */
+  const toLogin = (qs, m) => { if (PAGE === "daftar") { location.replace("login" + (qs ? "?" + qs : "")); return; } msg = m || null; render(); };
   let busy = false, pendNote = null;
   /** Simpan & pulihkan isian form saat tampilan digambar ulang. */
   const FIELDS = ["name", "email", "wa"];
@@ -32,7 +38,7 @@
           <label class="lg-check"><input type="checkbox" id="ingat" ${AA_LS.get("aa-remember") === "0" ? "" : "checked"}> Ingat saya di perangkat ini</label>
           <button class="btn pri lg-btn" type="submit" ${busy ? "disabled" : ""}>${busy ? "Memeriksa…" : "Masuk"}</button>
         </form>
-        <div class="lg-or">Belum punya akun?</div><button class="btn lg-btn" data-go="daftar" type="button">Daftar akun baru</button>${forgot()}`;
+        <div class="lg-or">Belum punya akun?</div><a class="btn lg-btn" href="daftar">Daftar akun baru</a>${forgot()}`;
     } else if (mode === "daftar") {
       view.innerHTML = `<p class="lg-sub">${SET.register_mode === "open" ? "Buat akun untuk menyimpan pekerjaan Anda di server — bisa dibuka dari perangkat mana pun." : "Setelah mendaftar, akun perlu <b>disetujui admin</b> sebelum bisa dipakai."}</p>${msgHtml()}
         <form id="f">
@@ -43,7 +49,7 @@
           <label class="lg-lbl" for="pw2">Ulangi password</label><input class="in" id="pw2" type="password" required minlength="8" autocomplete="new-password">
           <button class="btn pri lg-btn" type="submit" ${busy ? "disabled" : ""}>${busy ? "Mendaftarkan…" : "Daftar"}</button>
         </form>
-        <a class="lg-link" href="#" data-go="masuk">Sudah punya akun? Masuk</a>`;
+        <a class="lg-link" href="login">Sudah punya akun? Masuk</a>`;
     }
     const first = view.querySelector("input"); if (first) setTimeout(() => first.focus(), 30);
   }
@@ -57,7 +63,7 @@
     const claim = async () => { try { const r = await aaSb().rpc("aa_claim", { p_kode: "" }); return r.error ? { error: aaErr(r.error) } : (r.data || {}); } catch (e) { return { error: aaErr(e) }; } };
     // "Cek lagi": coba juga cocokkan email + WA dengan daftar pembeli (bila admin baru mengimpornya)
     $("#cek").onclick = async () => { $("#cek").disabled = true; await claim(); route(true); };
-    $("#out").onclick = async e => { e.preventDefault(); await aaSb().auth.signOut(); msg = null; mode = "masuk"; render(); };
+    $("#out").onclick = async e => { e.preventDefault(); await aaSb().auth.signOut(); toLogin("keluar=1", ["ok", "Anda sudah keluar."]); };
   }
 
   /** Arahkan sesuai status akun. */
@@ -68,14 +74,13 @@
     if (error) { msg = ["", aaErr(error)]; render(); return; }
     if (!p) { msg = ["", "Profil akun belum ada. Admin perlu menjalankan ulang supabase/schema.sql di SQL Editor Supabase, lalu coba masuk lagi."]; await sb.auth.signOut(); render(); return; }
     if (p.status === "active") { location.replace("./"); return; }
-    if (p.status === "disabled") { await sb.auth.signOut(); msg = ["", "Akun ini dinonaktifkan admin."]; mode = "masuk"; render(); return; }
+    if (p.status === "disabled") { await sb.auth.signOut(); toLogin("nonaktif=1", ["", "Akun ini dinonaktifkan admin."]); return; }
     const n = pendNote || (again ? ["warn", "Akun belum disetujui admin. Coba lagi nanti."] : null); pendNote = null;
     pending(p, n);
   }
 
   view.addEventListener("click", e => {
     const eye = e.target.closest("[data-eye]"); if (eye) { const i = $("#" + eye.dataset.eye); i.type = i.type === "password" ? "text" : "password"; return; }
-    const go = e.target.closest("[data-go]"); if (go) { e.preventDefault(); mode = go.dataset.go; msg = null; render(); }
   });
   view.addEventListener("submit", async e => {
     e.preventDefault(); if (busy) return;
@@ -103,7 +108,7 @@
     const { data, error } = await aaSb().auth.signUp({ email, password: pw, options: { data: meta, emailRedirectTo: location.origin + location.pathname.replace(/[^/]*$/, "") + "login.html" } });
     busy = false;
     if (error) { msg = ["", aaErr(error)]; render(); restore(v); return; }
-    if (!data.session) { mode = "masuk"; msg = ["ok", "Pendaftaran berhasil. Buka email dari Supabase lalu klik tautan konfirmasi, kemudian masuk di sini."]; render(); return; }
+    if (!data.session) { toLogin("terdaftar=1"); return; }
     route();
   });
 
